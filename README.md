@@ -15,7 +15,7 @@ iPhone のステータスバーのバッテリーアイコンの上で GIF を�
 |---|---|
 | Squircle 1 | 用意された GIF を表示します |
 | Web address | GIF の URL を入力します (`https` のみ、30 MB まで) |
-| My file | 「ファイル」アプリで jinsb のフォルダに GIF を入れ、名前を入力します。空欄なら最初の GIF を使います |
+| My file | 「Choose」から写真またはファイルの GIF を選びます。ボタンではなく入力欄が出る jinsb では、「ファイル」アプリで jinsb のフォルダに GIF を入れ、名前を入力します (空欄なら最初の GIF) |
 
 位置は `Move sideways` と `Move up or down` で調整できます。
 

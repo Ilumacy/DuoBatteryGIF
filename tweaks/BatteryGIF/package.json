@@ -9,10 +9,10 @@
   "prefs": [
     { "key": "gif", "title": "GIF", "kind": "choice", "default": "Squircle 1", "options": ["Squircle 1", "Web address", "My file"] },
     { "key": "url", "title": "Web address", "kind": "text", "default": "" },
-    { "key": "file", "title": "My file", "kind": "text", "default": "" },
+    { "key": "file", "title": "My file", "kind": "text", "default": "", "pick": "com.compuserve.gif", "with": { "gif": "My file" } },
     { "key": "offsetX", "title": "Move sideways (pt)", "kind": "slider", "default": 0, "min": -30, "max": 30, "step": 0.5 },
     { "key": "offsetY", "title": "Move up or down (pt)", "kind": "slider", "default": 0, "min": -30, "max": 30, "step": 0.5 },
-    { "kind": "note", "title": "Web address: https, up to 30 MB. My file: put a GIF into the folder of jinsb in the Files app and write its name here; without a name the first GIF there is used. Switch the BatteryGIF that is built into the app off." },
+    { "kind": "note", "title": "Web address: https, up to 30 MB. My file: choose a GIF from Photos or Files. If there is a text field instead of a button, put the GIF into the folder of jinsb in the Files app and write its name here; without a name the first GIF there is used. Switch the BatteryGIF that is built into the app off." },
     { "kind": "note", "title": "License: AGPL-3.0. Based on Terminus (GPL-3.0), https://github.com/Revealer-team/Terminus. Source code: https://github.com/SimplyRin/BatteryGIF" }
   ]
 }
