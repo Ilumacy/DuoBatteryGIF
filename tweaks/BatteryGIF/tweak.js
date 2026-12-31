@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 SimplyRin
-// Based on the status bar overlay of the Demo app of Terminus (https://github.com/Revealer-team/Terminus), GPL-3.0;
-// see NOTICE.md. Source: https://github.com/SimplyRin/BatteryGIF
-//
-// BatteryGIF - an animated GIF that stands on the battery icon. The same design as the tweak of that name in the app
-// (tweak_sources/BatteryGIF): a second, transparent status bar from SpringBoard's own pool, which SpringBoard moves
-// with the Dynamic Island like the visible one, and the GIF held on its battery with constraints. No hook, no polling
-// while the island moves.
-const LIST = {                                          // margin: the transparent part under the picture (of its height)
+// Adapted for iPhone Duo fallback anchoring from SimplyRin/BatteryGIF (AGPL-3.0-only).
+const LIST = {
   "Squircle 1": { url: "https://repo.rin.pink/jinsb/gifs/revealer_squircle.gif", margin: 4 / 498 },
 };
-const TAG = 0x52434F56;                                 // also of the built-in tweak: whoever comes last replaces the other
-const SIDE = 23;                                        // the longer side of the GIF
+const TAG = 0x52434F56;
+const SIDE = 23;
 const MAX_BYTES = 30 * 1024 * 1024;
 
 let win, wrapper, bar, battery, anchor, hold = [];
-let image, size = [1, 1], margin = 0;                   // the GIF on screen
+let image, size = [1, 1], margin = 0;
 let wanted = "", loading = 0, failures = 0;
+let usingFallback = false;
 
-// ---- the status bar ----
-// Only one of SpringBoard's scenes has the pool of status bars; the others have UIKit's plain manager.
+function app() { return cls("UIApplication").sharedApplication(); }
+
 function poolScene() {
   let any = null;
   for (const s of app().connectedScenes().allObjects()) {
@@ -29,10 +23,14 @@ function poolScene() {
   }
   return any;
 }
-function app() { return cls("UIApplication").sharedApplication(); }
+
 function hideIcons() {
-  for (const part of ["leading", "center", "trailing"]) bar.call("setAlpha:forPartWithIdentifier:", 0, part + "PartIdentifier");
+  if (!bar || !bar.respondsToSelector_("setAlpha:forPartWithIdentifier:")) return;
+  for (const part of ["leading", "center", "trailing"]) {
+    bar.call("setAlpha:forPartWithIdentifier:", 0, part + "PartIdentifier");
+  }
 }
+
 function removeOld() {
   for (const w of app().windows()) {
     if (w.tag() !== TAG) continue;
@@ -41,12 +39,13 @@ function removeOld() {
     w.setTag_(0);
   }
 }
+
 function makeBar() {
   const scene = poolScene();
   if (!scene) { log("no scene has a pool of status bars"); return false; }
   wrapper = scene.statusBarManager().reusePool().call("getReusableStatusBarWithReason:", "BatteryGIF");
   bar = wrapper && wrapper.statusBar();
-  if (!bar || !bar.respondsToSelector_("setAlpha:forPartWithIdentifier:")) { log("the status bar is not as expected"); return false; }
+  if (!bar) { log("the status bar is not as expected"); return false; }
   hideIcons();
   win = cls("UIWindow").alloc().initWithWindowScene_(scene);
   win.setTag_(TAG);
@@ -55,60 +54,86 @@ function makeBar() {
   win.setOpaque_(false);
   win.setBackgroundColor_(null);
   whenGone(win, "setHidden:", 1);
-  whenGone(wrapper, "removeFromSuperview", 0);          // a GIF outside a window does not play on
+  whenGone(wrapper, "removeFromSuperview", 0);
   win.addSubview_(wrapper);
-  win.setHidden_(false);                                // a status bar lays its icons out only in a visible window
+  win.setHidden_(false);
   return true;
 }
 
-// ---- the place on the battery ----
 function findBattery() {
+  if (!bar || !bar.respondsToSelector_("foregroundView")) return null;
+  const fg = bar.foregroundView();
+  if (!fg || !fg.respondsToSelector_("subviews")) return null;
   const kinds = ["STUIStatusBarStaticBatteryView", "STUIStatusBarBatteryView"].map(cls).filter(k => k);
-  return bar.foregroundView().subviews().reverse().find(v => kinds.some(k => v.isKindOfClass_(k))) || null;
+  return fg.subviews().reverse().find(v => kinds.some(k => v.isKindOfClass_(k))) || null;
 }
+
 function constrain(a, b, c, d, priority) {
   const both = [a, c].map((from, i) => from.call("constraintEqualToAnchor:constant:", [b, d][i][0], [b, d][i][1]));
   for (const x of both) { if (priority) x.setPriority_(priority); x.setActive_(true); }
   return both;
 }
+
 function holdOnBattery() {
   hold = constrain(anchor.centerXAnchor(), [battery.centerXAnchor(), 0], anchor.bottomAnchor(), [battery.topAnchor(), 0]);
 }
+
 function makeAnchor() {
-  battery = findBattery();
-  if (!battery) return false;
-  hideIcons();                                          // the first icons came after the alphas were set and missed them
+  usingFallback = false;
   anchor = cls("UIView").alloc().init();
   anchor.setTranslatesAutoresizingMaskIntoConstraints_(false);
-  bar.foregroundView().addSubview_(anchor);
-  // With many icons beside a wide island the bar takes its battery out for a moment, and the constraints on it are
-  // gone. Weak ones to the region of the battery keep the GIF about where it was.
-  const region = bar.regions().trailing;
+
+  battery = findBattery();
+  const fg = bar && bar.respondsToSelector_("foregroundView") ? bar.foregroundView() : null;
+
+  if (battery && fg) {
+    hideIcons();
+    fg.addSubview_(anchor);
+    const region = bar.respondsToSelector_("regions") ? bar.regions().trailing : null;
+    const guide = region && region.respondsToSelector_("layoutItem") ? region.layoutItem() : null;
+    if (guide) constrain(anchor.centerXAnchor(), [guide.trailingAnchor(), -24], anchor.bottomAnchor(), [guide.topAnchor(), -1], 100);
+    holdOnBattery();
+    return true;
+  }
+
+  // iPhone Duo fallback: anchor to trailing region if present, otherwise to the overlay window.
+  usingFallback = true;
+  const region = bar && bar.respondsToSelector_("regions") ? bar.regions().trailing : null;
   const guide = region && region.respondsToSelector_("layoutItem") ? region.layoutItem() : null;
-  if (guide) constrain(anchor.centerXAnchor(), [guide.trailingAnchor(), -24], anchor.bottomAnchor(), [guide.topAnchor(), -1], 100);
-  holdOnBattery();
+
+  if (fg && guide) {
+    fg.addSubview_(anchor);
+    constrain(anchor.centerXAnchor(), [guide.trailingAnchor(), -24], anchor.centerYAnchor(), [guide.centerYAnchor(), 0]);
+    log("Duo fallback: anchored to trailing region");
+    return true;
+  }
+
+  win.addSubview_(anchor);
+  constrain(anchor.trailingAnchor(), [win.trailingAnchor(), -24], anchor.topAnchor(), [win.topAnchor(), 60]);
+  log("Duo fallback: anchored to overlay window");
   return true;
 }
-function check() {                                      // the battery that was taken out is back: hold on to it again
-  if (!hold.length || hold[1].isActive()) return;
+
+function check() {
+  if (usingFallback || !hold.length || hold[1].isActive()) return;
   const found = findBattery();
   if (found) { battery = found; holdOnBattery(); log("on the battery again"); }
 }
+
 function place() {
   if (!image) return;
   const scale = SIDE / Math.max(size[0], size[1]), w = size[0] * scale, h = size[1] * scale;
-  image.setFrame_([-w / 2 + Number(pref("offsetX")), h * (margin - 1) + Number(pref("offsetY")), w, h]);
+  const ox = Number(pref("offsetX") || 0);
+  const oy = Number(pref("offsetY") || 0);
+  image.setFrame_([-w / 2 + ox, h * (margin - 1) + oy, w, h]);
 }
 
-// ---- the GIF ----
-// SpringBoard reads it on a queue of its own (a file and a web address alike), this script only looks whether it is
-// done. NSData and NSURL mean this app's classes in a script; SpringBoard's are reached through its own objects.
 let queue;
 function read(url, done) {
   if (!queue) queue = cls("NSOperationQueue").alloc().init();
   const op = cls("NSInvocationOperation").alloc().call("initWithTarget:selector:object:", cls("_NSInlineData").superclass(), "dataWithContentsOfURL:", url);
   queue.addOperation_(op);
-  let left = 240;                                       // two minutes
+  let left = 240;
   const wait = () => {
     if (op.isFinished()) done(op.result());
     else if (--left > 0) after(0.5, wait);
@@ -116,9 +141,11 @@ function read(url, done) {
   };
   after(0.2, wait);
 }
-function documents() {                                  // the folder of this app that the Files app shows
+
+function documents() {
   return __send("~/Documents", "stringByExpandingTildeInPath", []);
 }
+
 function fileURL(name) {
   const folder = documents();
   if (!name) {
@@ -130,8 +157,10 @@ function fileURL(name) {
   if (!/\.gif$/i.test(name)) name += ".gif";
   return remoteURLClass().fileURLWithPath_(folder + "/" + name);
 }
+
 function remoteURLClass() { return cls("NSBundle").mainBundle().bundleURL().call("class"); }
-function source() {                                     // { key, url (a function), margin }
+
+function source() {
   const choice = pref("gif");
   if (LIST[choice]) return { key: LIST[choice].url, url: () => remoteURLClass().URLWithString_(LIST[choice].url), margin: LIST[choice].margin };
   if (choice === "Web address") {
@@ -141,6 +170,7 @@ function source() {                                     // { key, url (a functio
   const name = String(pref("file") || "").trim();
   return { key: "file:" + name, url: () => fileURL(name), margin: 0 };
 }
+
 function show(data, from) {
   const bytes = data ? data.length() : 0;
   if (!bytes) { log("could not be read:", from.key); return false; }
@@ -157,35 +187,37 @@ function show(data, from) {
   place();
   anchor.addSubview_(view);
   view.setPlaying_(true);
-  log("on the battery:", from.key, px.join("x"), picture.frameCount() + " frames,", bytes, "bytes");
+  log("shown:", from.key, px.join("x"), picture.frameCount() + " frames,", bytes, "bytes");
   return true;
 }
-function load() {                                       // the GIF of the settings; the old one stays until the new one is there
+
+function load() {
   if (!anchor) return;
   const from = source(), url = from.url(), turn = ++loading;
   wanted = from.key;
   if (!url) return;
   read(url, data => {
-    if (turn !== loading) return;                       // another one was chosen meanwhile
+    if (turn !== loading) return;
     if (show(data, from)) { failures = 0; return; }
-    if (++failures <= 5) after(30, () => { if (turn === loading) load(); });      // no network yet, perhaps
+    if (++failures <= 5) after(30, () => { if (turn === loading) load(); });
   });
 }
 
-// ---- start ----
 function begin(tries) {
   after(1, () => {
     if (makeAnchor()) { load(); every(5, check); return; }
     if (tries > 1) begin(tries - 1);
-    else { log("the status bar shows no battery"); removeOld(); }
+    else { log("could not create anchor"); removeOld(); }
   });
 }
+
 after(2, () => { removeOld(); if (makeBar()) begin(10); });
 
 onPrefs(() => {
   if (!anchor) return;
   if (source().key !== wanted) { failures = 0; load(); } else place();
 });
+
 onSwitch(on => {
   if (!win) return;
   win.setHidden_(!on);
