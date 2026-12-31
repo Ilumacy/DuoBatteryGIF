@@ -1,4 +1,7 @@
 {
-  "name": "repo.rin.pink",
-  "description": "Tweaks for jinsb."
+  "name": "DuoBatteryGIF",
+  "description": "BatteryGIF adapted for iPhone Duo in jinsb.",
+  "tweaks": [
+    "tweaks/BatteryGIF"
+  ]
 }
