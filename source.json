@@ -1,7 +1,4 @@
 {
   "name": "DuoBatteryGIF",
-  "description": "BatteryGIF adapted for iPhone Duo in jinsb.",
-  "tweaks": [
-    "tweaks/BatteryGIF"
-  ]
+  "description": "BatteryGIF adapted for iPhone Duo in jinsb."
 }
