@@ -11,7 +11,7 @@ const LIST = {                                          // margin: the transpare
   "Squircle 1": { url: "https://repo.rin.pink/jinsb/gifs/revealer_squircle.gif", margin: 4 / 498 },
 };
 const TAG = 0x52434F56;                                 // also of the built-in tweak: whoever comes last replaces the other
-const SIDE = 23, X = -1, Y = 1.5;                       // the longer side of the GIF; where it stands with both settings at 0
+const SIDE = 23;                                        // the longer side of the GIF
 const MAX_BYTES = 30 * 1024 * 1024;
 
 let win, wrapper, bar, battery, anchor, hold = [];
@@ -97,7 +97,7 @@ function check() {                                      // the battery that was 
 function place() {
   if (!image) return;
   const scale = SIDE / Math.max(size[0], size[1]), w = size[0] * scale, h = size[1] * scale;
-  image.setFrame_([-w / 2 + X + Number(pref("offsetX")), h * (margin - 1) + Y + Number(pref("offsetY")), w, h]);
+  image.setFrame_([-w / 2 + Number(pref("offsetX")), h * (margin - 1) + Number(pref("offsetY")), w, h]);
 }
 
 // ---- the GIF ----
